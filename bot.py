@@ -80,7 +80,21 @@ def is_admin(user_id: int) -> bool:
 @contextmanager
 def db_connection():
     path = Path(DATABASE_PATH)
-    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    except PermissionError as exc:
+        raise RuntimeError(
+            f"Нет доступа на запись в каталог базы данных: {path.parent}. "
+            "На Render подключите Persistent Disk к этому Web Service с Mount Path "
+            "`/var/data` и задайте DATABASE_PATH=/var/data/academy.sqlite3. "
+            "Проверьте, что render.yaml находится в корне репозитория и сервис "
+            "создан/обновлён через Blueprint, либо добавьте диск вручную в Settings → Disks."
+        ) from exc
+    if not os.access(path.parent, os.W_OK):
+        raise RuntimeError(
+            f"Каталог базы данных недоступен для записи: {path.parent}. "
+            "Проверьте Mount Path подключённого Render Persistent Disk и переменную DATABASE_PATH."
+        )
     conn = sqlite3.connect(str(path), timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
